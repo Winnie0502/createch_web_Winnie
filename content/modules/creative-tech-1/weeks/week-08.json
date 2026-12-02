@@ -1,13 +1,17 @@
 {
-  "week": 8,
-  "title": "",
-  "date": "",
-  "introduction": "",
-  "related_work": "",
   "method": "",
-  "results_discussion": "",
-  "conclusion_future_work": "",
-  "images": [],
-  "video": "",
-  "references": ""
+  "related_work": "We looked at artists like Marshmallow Laser Feast and teamLab. Sophia is a researcher. She worked with people with dementia: they made small models of places that mean a lot to them, and she turned these models into VR so they could walk inside. Orna is an XR artist. She painted 138 flowers in VR for her work Ode to Him, and she also made a hologram show at the Edinburgh Fringe. Her work Mirror Mirror uses 250 mirrors with words she wrote when she was ill.",
+  "references": "",
+  "conclusion_future_work": "This week, I learned both the skills and the ideas for my next project. Next, I need to upload my artist presentation to Blackboard, practise TouchDesigner and sending data with classmates, and keep learning projection mapping.  Like Orna, I also want to think about how to reuse my work in different ways.",
+  "date": "2026-11-15T00:49:00.000+00:00",
+  "results_discussion": "In TouchDesigner, each node is like a small function, and the Math node works like map() in p5.js. We made a cube turn when Boyd turned his phone, and we sent pictures to each other’s computers using an IP address. From the guest talk, I learned that technology is only a tool, not the artwork itself. Orna said VR is “like comparing a paintbrush with a painting”. Sophia said VR can give freedom to people who can’t easily go out. Boyd said artists shouldn’t just follow the hype. We should think about how the tool really feels to people.",
+  "week": 8,
+  "title": "week8",
+  "images": [
+    "assets/images/img_7317.jpeg",
+    "assets/images/img_7339.jpeg",
+    "assets/images/img_7344.jpeg"
+  ],
+  "introduction": "On Tuesday, we showed four artists who work with VR and projection mapping, set up projectors, and started learning TouchDesigner. On Wednesday, we learned how to send data between computers and use our phones as controllers. On Thursday, two guests, Sophia Ppali and Orna, came to talk about how they use VR and XR in research and art.",
+  "video": ""
 }
