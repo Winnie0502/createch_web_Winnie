@@ -1,0 +1,868 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pirates vs. the Pencil</title>
+<link href="https://fonts.googleapis.com/css2?family=Patrick+Hand&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.4/p5.min.js"></script>
+<style>
+  body { margin: 0; background: #eae6dc; display: flex; justify-content: center; align-items: center; min-height: 100vh; }
+  canvas { box-shadow: 0 4px 16px rgba(0,0,0,0.15); width: min(960px, 100vw) !important; height: auto !important; }
+</style>
+</head>
+<body>
+<script>
+// =====================================================================
+//  "Pirates vs. the Pencil" — an interactive p5.js animation
+//  The story stops twice and the VIEWER becomes the pencil:
+//  move the mouse (or a finger) over the octopus, then over the captain, to erase them.
+//  1  0–2 s    Calm sea
+//  2  2–4 s    A giant octopus rises
+//  3  4–7 s    The fight
+//  4  7–9 s    A giant pencil comes down. Everyone freezes.
+//  5  (you)     YOU erase the octopus. It panics.
+//  6  (you)     When it is almost gone it waves a white flag. Pirates cheer.
+//  7  14–16 s  The octopus is gone. Pirates jump and cheer.
+//  8  16–19 s  Close-up: "Ha ha! Now nobody can stop me from robbing!"
+//  9  19–21 s  The pencil comes back above the captain.
+//  10 (you)     YOU erase the captain. The crew panic.
+//  Click to replay.
+// =====================================================================
+
+const W = 640, H = 360;
+const INK = '#2B2B2B', PAPER = '#FAF6EC', SEA = '#BFD8E2', SEA2 = '#7FA9BA', WOOD = '#B98A5E', SAIL = '#F1E8D6';
+const SKIN = '#F2D2B0', OCTO = '#C7B0E3', OCTO2 = '#B39AD6', OCTO3 = '#8E72B8', RED = '#D24C41', BLUE = '#3A6EA5';
+const GOLD = '#E8B83A', BEARD = '#4A3426', PEN = '#F4C542', PEN2 = '#D9A92E', TIP = '#EBCB98', ERASER = '#EF9AA5';
+const METAL = '#BDBDBD', CRUMB = '#C98A96', OAR = '#8A6440';
+
+let t = 0;          // story time (stops while the viewer is erasing)
+let rt = 0;         // real time (waves, wiggles and flags keep moving)
+let anim = 0;       // time for the characters' movements (frozen in shot 4)
+let crumbs = [], confetti = [];
+let MAIN, G;        // G = where the helpers draw right now
+const PD = 2;
+
+// ---- interaction ----
+const PAUSE_OCTO = 9.95, PAUSE_CAP = 21.15;    // the story waits here for the viewer
+let phase = 'play';                            // 'play' | 'octo' | 'captain'
+let octoDone = false, capDone = false;
+let phaseT0 = 0, prog = 0, flagLeft = 1;
+let cheerT0 = -1, flagT0 = -1, diverT0 = -1;
+let leaveFrom = null, penTilt = 0, rubbing = false;
+let mx = -1, my = -1, pmx = -1, pmy = -1, pointerIn = false;
+let octoBack, octoFront, flagE, capE;
+
+// Something the viewer can erase: it is drawn on its own layer,
+// and every eraser stroke is cut out of that layer.
+class Erasable {
+  constructor() {
+    this.layer = createGraphics(W, H); this.layer.pixelDensity(PD);
+    this.mask = createGraphics(W, H); this.mask.pixelDensity(PD);
+    this.base = 0;
+  }
+  reset() { this.mask.clear(); this.base = 0; }
+  fillAll() { this.mask.background(0); }
+  begin(m) { this.layer.clear(); G = this.layer.drawingContext; G.save(); if (m) G.setTransform(m); }
+  end() {
+    G.restore();
+    const c = this.layer.drawingContext;
+    c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
+    c.globalCompositeOperation = 'destination-out';
+    c.drawImage(this.mask.elt, 0, 0);
+    c.restore();
+    G = MAIN;
+  }
+  show() { MAIN.save(); MAIN.setTransform(1, 0, 0, 1, 0, 0); MAIN.drawImage(this.layer.elt, 0, 0); MAIN.restore(); }
+  erase(x0, y0, x1, y1, r) {
+    const c = this.mask.drawingContext;
+    c.save(); c.setTransform(PD, 0, 0, PD, 0, 0);
+    c.strokeStyle = '#000'; c.lineWidth = r * 2; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+    c.restore();
+  }
+  hitAt(x, y, r) {
+    const c = this.layer.drawingContext;
+    for (const [dx, dy] of [[0, 0], [r / 2, 0], [-r / 2, 0], [0, r / 2], [0, -r / 2]]) {
+      const px = Math.floor((x + dx) * PD), py = Math.floor((y + dy) * PD);
+      if (px < 0 || py < 0 || px >= W * PD || py >= H * PD) continue;
+      if (c.getImageData(px, py, 1, 1).data[3] > 20) return true;
+    }
+    return false;
+  }
+  count() {
+    const c = this.layer.drawingContext, d = c.getImageData(0, 0, c.canvas.width, c.canvas.height).data;
+    let n = 0;
+    for (let i = 3; i < d.length; i += 4 * 9) if (d[i] > 20) n++;
+    this.base = Math.max(this.base, n);
+    return n;
+  }
+}
+
+function setup() {
+  createCanvas(W, H);
+  pixelDensity(PD);
+  MAIN = drawingContext; G = MAIN;
+  octoBack = new Erasable(); octoFront = new Erasable(); flagE = new Erasable(); capE = new Erasable();
+  resetAll();
+}
+
+function resetAll() {
+  t = 0; rt = 0; anim = 0; crumbs = []; confetti = [];
+  phase = 'play'; octoDone = false; capDone = false; prog = 0; flagLeft = 1;
+  cheerT0 = -1; flagT0 = -1; diverT0 = -1; leaveFrom = null;
+  [octoBack, octoFront, flagE, capE].forEach(e => e.reset());
+  cursor();
+}
+
+function mousePressed() { if (t > 25.5) resetAll(); }
+function touchMoved() { if (phase !== 'play') return false; }   // don't scroll the page while erasing
+
+function updatePointer() {
+  const r = MAIN.canvas.getBoundingClientRect();
+  const x = (winMouseX - r.left) * W / r.width, y = (winMouseY - r.top) * H / r.height;
+  pmx = mx; pmy = my; mx = x; my = y;
+  pointerIn = x >= 0 && x <= W && y >= 0 && y <= H;
+}
+
+function draw() {
+  const dt = Math.min(deltaTime / 1000, 0.05);
+  rt += dt;
+  updatePointer();
+  if (phase === 'play') {
+    if (!(t >= 7 && t < 9)) anim += dt;
+    t += dt;
+    if (!octoDone && t >= PAUSE_OCTO) startPhase('octo', PAUSE_OCTO);
+    else if (octoDone && !capDone && t >= PAUSE_CAP) startPhase('captain', PAUSE_CAP);
+  } else anim += dt;
+
+  if (phase !== 'play') eraseStep();
+  if (t >= 16 && t < 19) closeUp(); else wide();
+  if (phase !== 'play') { checkProgress(); hint(); }
+  ending();
+}
+
+function startPhase(p, at) {
+  phase = p; t = at; phaseT0 = rt; prog = 0;
+  noCursor();
+}
+
+// the viewer's pencil rubs out whatever is under it
+function eraseStep() {
+  const moved = pointerIn && pmx >= 0 && (Math.abs(mx - pmx) + Math.abs(my - pmy) > 0.5);
+  rubbing = false;
+  if (!moved) return;
+  const R = phase === 'octo' ? 24 : 14;
+  const list = phase === 'octo' ? [octoBack, octoFront].concat(flagT0 >= 0 ? [flagE] : []) : [capE];
+  list.forEach(e => { if (e.hitAt(mx, my, R)) rubbing = true; e.erase(pmx, pmy, mx, my, R); });
+}
+
+function checkProgress() {
+  if (frameCount % 8 !== 0) return;
+  const list = phase === 'octo' ? [octoBack, octoFront] : [capE];
+  let n = 0, b = 0;
+  list.forEach(e => { n += e.count(); b += e.base; });
+  prog = 1 - n / Math.max(b, 1);
+  if (phase === 'octo') {
+    if (flagT0 >= 0) flagLeft = flagE.count() / Math.max(flagE.base, 1);
+    if (prog > 0.55 && cheerT0 < 0) cheerT0 = rt;
+    if (prog > 0.7 && flagT0 < 0) { flagT0 = rt; flagE.reset(); }
+    if (prog > 0.93 && flagT0 >= 0 && rt - flagT0 > 0.8 && flagLeft < 0.25) finishOcto();
+  } else {
+    if (prog > 0.35 && diverT0 < 0) diverT0 = rt;
+    if (prog > 0.9) finishCap();
+  }
+}
+
+function finishOcto() {
+  [octoBack, octoFront, flagE].forEach(e => e.fillAll());
+  octoDone = true; phase = 'play'; t = 14.4;
+  leaveFrom = { x: pointerIn ? mx : 520, y: pointerIn ? my : 150 };
+  cursor();
+}
+
+function finishCap() {
+  capE.fillAll();
+  capDone = true; phase = 'play'; t = 23.7;
+  if (diverT0 < 0) diverT0 = rt;
+  leaveFrom = { x: pointerIn ? mx : 288, y: pointerIn ? my : 170 };
+  cursor();
+}
+
+function hint() {
+  const a = 1 - seg(prog, 0.08, 0.18);
+  if (a <= 0) return;
+  const msg = phase === 'octo' ? 'Move your mouse to erase the octopus!' : 'Your turn: erase the captain!';
+  G.save(); G.globalAlpha = a;
+  const pulse = 1 + 0.04 * Math.sin(rt * 5);
+  G.translate(W / 2, 38); G.scale(pulse, pulse);
+  G.font = '22px "Patrick Hand", "Comic Sans MS", sans-serif';
+  const hw = G.measureText(msg).width / 2 + 18;
+  sh('M' + (-hw + 12) + ' -22 H' + (hw - 12) + ' Q' + hw + ' -22 ' + hw + ' -10 V10 Q' + hw + ' 22 ' + (hw - 12) + ' 22 H' + (-hw + 12) +
+     ' Q' + (-hw) + ' 22 ' + (-hw) + ' 10 V-10 Q' + (-hw) + ' -22 ' + (-hw + 12) + ' -22 Z', '#FFFFFF', INK, 2.5);
+  words(msg, 0, 8, 22, INK, 1, 'center');
+  G.restore();
+}
+function popR(a) { return rt < a ? 0 : backOut(seg(rt, a, a + 0.3)); }
+
+// ---------------------------------------------------------------------
+//  HELPERS
+// ---------------------------------------------------------------------
+function seg(x, a, b) { return Math.min(Math.max((x - a) / (b - a), 0), 1); }
+function eio(x) { return x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2; }
+function eout(x) { return 1 - Math.pow(1 - x, 3); }
+function backOut(x) { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); }
+function L(a, b, k) { return a + (b - a) * k; }
+function popIn(a) { return t < a ? 0 : backOut(seg(t, a, a + 0.3)); }
+function frozenT() { return anim; }   // stops in shot 4
+
+function sh(d, fill, stroke, sw) {
+  const c = G, p = typeof d === 'string' ? new Path2D(d) : d;
+  if (fill) { c.fillStyle = fill; c.fill(p); }
+  if (stroke) { c.strokeStyle = stroke; c.lineWidth = sw === undefined ? 2.5 : sw; c.lineJoin = 'round'; c.lineCap = 'round'; c.stroke(p); }
+}
+function circ(x, y, r, fill, stroke, sw) { const p = new Path2D(); p.arc(x, y, r, 0, Math.PI * 2); sh(p, fill, stroke, sw); }
+function ell(x, y, rx, ry, fill, stroke, sw, rot) {
+  const p = new Path2D(); p.ellipse(x, y, Math.max(rx, 0.01), Math.max(ry, 0.01), rot || 0, 0, Math.PI * 2); sh(p, fill, stroke, sw);
+}
+function words(s, x, y, size, col, k, align) {
+  if (k <= 0) return;
+  const c = G;
+  c.save(); c.translate(x, y); c.scale(k, k);
+  c.font = size + 'px "Patrick Hand", "Comic Sans MS", sans-serif';
+  c.fillStyle = col; c.textAlign = align || 'left'; c.fillText(s, 0, 0);
+  c.restore();
+}
+
+// ---------------------------------------------------------------------
+//  SCENERY
+// ---------------------------------------------------------------------
+function wavePath(y, amp, len, x0, x1) {
+  let d = 'M' + x0 + ' ' + y;
+  for (let x = x0; x < x1; x += len)
+    d += ' Q' + (x + len / 4) + ' ' + (y - amp) + ' ' + (x + len / 2) + ' ' + y + ' Q' + (x + 3 * len / 4) + ' ' + (y + amp) + ' ' + (x + len) + ' ' + y;
+  return d + ' L' + x1 + ' ' + (H + 20) + ' L' + x0 + ' ' + (H + 20) + ' Z';
+}
+
+function seaBack() {
+  const c = G;
+  c.save(); c.translate((rt * 12) % 80, 0);
+  sh(wavePath(238, 4, 80, -200, W + 100), SEA, INK, 2.5);
+  c.restore();
+  const marks = [[30, 300], [110, 330], [500, 310], [570, 340], [250, 345], [400, 322]];
+  marks.forEach(([x, y], i) => {
+    const xx = ((x + rt * 10 + i * 7) % 700) - 30;
+    sh('M' + xx + ' ' + y + ' q15 -8 30 0', null, SEA2, 2.5);
+  });
+}
+
+function frontWave() {
+  const y = 266 + 1.5 * Math.sin(rt * 2.4);
+  const top = 'M150 ' + y + ' Q190 ' + (y - 10) + ' 230 ' + y + ' T310 ' + y + ' T390 ' + y + ' T470 ' + y;
+  sh(top + ' L490 ' + y + ' L490 292 L150 292 Z', SEA);
+  sh(top, null, INK, 2.5);
+}
+
+function shipBack() {
+  sh('M320 62 L320 226', null, INK, 5);
+  const fw = 3 * Math.sin(rt * 6);
+  sh('M322 62 Q343 ' + (66 + fw * 0.5) + ' 364 ' + (72 + fw) + ' Q343 ' + (79 + fw * 0.5) + ' 322 84 Z', INK, INK, 2);
+  sh('M264 88 Q320 106 376 88 L370 188 Q320 202 270 188 Z', SAIL, INK, 3);
+  circ(320, 135, 13, null, INK, 2.5);
+  circ(315, 133, 2.5, INK); circ(325, 133, 2.5, INK);
+  sh('M303 155 L337 171 M337 155 L303 171', null, INK, 3);
+}
+
+function shipFront() {
+  sh('M186 224 L454 224 L428 270 Q320 284 212 270 Z', WOOD, INK, 3);
+  sh('M194 240 L446 240 M204 256 L438 256', null, 'rgba(43,43,43,0.5)', 2);
+  [[250, 248], [320, 250], [390, 248]].forEach(([x, y]) => circ(x, y, 5, PAPER, INK, 2));
+  sh('M182 224 L458 224', null, INK, 5);
+}
+
+function sky() {
+  sh('M0 0 H' + W + ' V' + H + ' H0 Z', PAPER);
+  if (t < 2.3) {
+    const cx = t * 6;
+    sh('M' + (470 + cx) + ' 70 Q' + (480 + cx) + ' 50 ' + (505 + cx) + ' 58 Q' + (520 + cx) + ' 40 ' + (545 + cx) + ' 55 Q' + (570 + cx) + ' 50 ' + (572 + cx) + ' 72 Q' + (590 + cx) + ' 80 ' + (575 + cx) + ' 92 L' + (480 + cx) + ' 92 Q' + (458 + cx) + ' 86 ' + (470 + cx) + ' 70 Z', '#FFFFFF', INK, 2.5);
+    [[80, 80, 0], [130, 108, 1.3]].forEach(([x, y, ph]) => {
+      const xx = x + t * 22, fl = 6 + 5 * Math.sin(t * 11 + ph);
+      sh('M' + xx + ' ' + y + ' q10 ' + (-fl) + ' 20 0 q10 ' + (-fl) + ' 20 0', null, INK, 2.5);
+    });
+  }
+}
+
+// ---------------------------------------------------------------------
+//  PEOPLE
+// ---------------------------------------------------------------------
+function crewFace(f, look) {
+  const lx = look[0], ly = look[1];
+  if (f === 'smile') {
+    circ(-3.5, -28, 1.7, INK); circ(3.5, -28, 1.7, INK);
+    sh('M-3 -23 Q0 -21 3 -23', null, INK, 1.8);
+  } else if (f === 'shock' || f === 'scream') {
+    circ(-3.5, -29, 3, '#FFFFFF', INK, 1.5); circ(3.5, -29, 3, '#FFFFFF', INK, 1.5);
+    circ(-3.5 + lx, -29 + ly, 1.1, INK); circ(3.5 + lx, -29 + ly, 1.1, INK);
+    if (f === 'shock') ell(0, -22, 2.5, 3.5, INK); else ell(0, -21, 3.5, 5, INK);
+  } else if (f === 'angry') {
+    sh('M-7 -34 L-2 -31 M7 -34 L2 -31', null, INK, 1.8);
+    circ(-3.5, -28, 1.7, INK); circ(3.5, -28, 1.7, INK);
+    sh('M-3 -22 H3', null, INK, 2);
+  } else if (f === 'cheer') {
+    sh('M-6 -28 Q-3.5 -31 -1 -28 M1 -28 Q3.5 -31 6 -28', null, INK, 1.8);
+    sh('M-4.5 -24 Q0 -16 4.5 -24 Z', INK);
+  }
+}
+
+function crew(o) {
+  const c = G;
+  c.save(); c.translate(o.x, o.y); if (o.rot) c.rotate(o.rot);
+  if (o.legs) sh('M-4 6 L-7 15 M4 6 L7 15', null, INK, 2.5);
+  if (o.item) o.item();
+  sh(o.arms || 'M-9 -11 L-15 0 M9 -11 L15 0', null, INK, 2.5);
+  sh('M-9 6 L-9 -13 Q0 -21 9 -13 L9 6 Z', '#FFFFFF', INK, 2.5);
+  sh('M-9 -7 H9 M-9 -1 H9', null, BLUE, 2.5);
+  circ(0, -29, 10, SKIN, INK, 2.5);
+  sh('M-10 -31 Q0 -45 10 -31 Z', o.band, INK, 2);
+  crewFace(o.face, o.look || [0, 0]);
+  if (o.hands) o.hands.forEach(h => circ(h[0], h[1], 3.2, SKIN, INK, 2));
+  c.restore();
+}
+
+function captain(o) {
+  const c = G, f = 1.25 / o.s, w = v => v * f;
+  c.save(); c.translate(o.x, o.y); c.scale(o.s, o.s);
+  if (o.arms) sh(o.arms, null, INK, w(2.5));
+  sh('M-11 8 L-11 -14 Q0 -23 11 -14 L11 8 Z', RED, INK, w(2.5));
+  circ(-4, -6, 1.6, GOLD); circ(-4, 0, 1.6, GOLD);
+  if (o.sword !== undefined) {
+    c.save(); c.translate(o.hands[1][0], o.hands[1][1]); c.rotate(o.sword);
+    sh('M0 0 L0 -40', null, INK, w(5)); sh('M0 0 L0 -40', null, '#E6E6E6', w(2.5));
+    sh('M-5 -1 L5 -1', null, '#C9A24A', w(3.5));
+    c.restore();
+  }
+  if (o.hands) o.hands.forEach(h => circ(h[0], h[1], 3.2, SKIN, INK, w(2)));
+  circ(0, -30, 11, SKIN, INK, w(2.5));
+  sh('M-10 -28 Q-8 -14 0 -14 Q8 -14 10 -28 Q5 -23 0 -24 Q-5 -23 -10 -28 Z', BEARD, INK, w(2));
+  switch (o.face) {
+    case 'calm': circ(4, -31, 1.8, INK); break;
+    case 'shock': ell(0, -20, 2.5, 3, INK); circ(4.5, -31, 3, '#FFFFFF', INK, w(1.5)); circ(5, -31, 1.1, INK); break;
+    case 'angry': sh('M-3 -20 H3', null, PAPER, w(2)); circ(4, -31, 1.8, INK); sh('M1 -36 L8 -34', null, INK, w(2)); break;
+    case 'up': ell(0, -20, 2, 2.5, INK); circ(5, -33, 1.8, INK); sh('M1 -38 Q5 -40 8 -38', null, INK, w(1.8)); break;
+    case 'grin': sh('M-5 -22 Q0 -15 5 -22 Z', PAPER); sh('M2 -31 Q5 -34 8 -31', null, INK, w(1.8)); break;
+    case 'smug':
+      if (o.talk) sh('M-4 -22 Q0 -14 5 -22 Z', INK);
+      else sh('M-5 -22.5 Q0 -16 6 -23 Q0 -21 -5 -22.5 Z', '#FFFFFF', INK, w(0.8));
+      sh('M2 -31 Q5 -28.5 8 -31', null, INK, w(1.8));
+      sh('M1.5 -35.5 Q5 -38.5 8.5 -36', null, INK, w(1.8));
+      break;
+    case 'panic': ell(0, -19, 3, 4, INK); circ(4.5, -31, 3.2, '#FFFFFF', INK, w(1.5)); circ(4.5, -32.5, 1.1, INK); break;
+  }
+  sh('M-10 -36 L9 -26', null, INK, w(1.5));
+  ell(-4, -31, 3.5, 3, INK);
+  sh('M-18 -37 Q-8 -40 0 -36 Q8 -40 18 -37 Q12 -54 0 -54 Q-12 -54 -18 -37 Z', INK, INK, w(2));
+  circ(0, -45, 3, PAPER);
+  if (o.tele) { sh('M12 -25 L30 -33', null, INK, w(5)); sh('M12 -25 L30 -33', null, '#C9A24A', w(2.5)); }
+  if (o.sweat) {
+    const k = (rt * 1.8) % 1;
+    c.globalAlpha = 1 - k;
+    sh('M15 ' + (-38 + k * 14) + ' q-3 5 0 7 q3 -2 0 -7 Z', SEA, INK, w(1.2));
+    sh('M-15 ' + (-34 + k * 14) + ' q-3 5 0 7 q3 -2 0 -7 Z', SEA, INK, w(1.2));
+    c.globalAlpha = 1;
+  }
+  c.restore();
+}
+
+// who does what, and when
+function drawPeople(t) {
+  const tw = frozenT();
+  const shock = { face: 'shock', arms: 'M-9 -11 L-17 -27 M9 -11 L17 -27', hands: [[-17, -27], [17, -27]] };
+  const lookUp = [0, -1.8];
+  const jump = (ph) => t >= 14 && t < 16 ? -Math.abs(Math.sin(t * 9 + ph)) * 14 : 0;
+
+  // ---- crew A (left) ----
+  let a = { x: 228, y: 224, band: RED, face: 'smile' };
+  if (t < 2) {
+    const m = 3 * Math.sin(t * 5);
+    a.arms = 'M-9 -11 L-15 0 M9 -11 L' + (18 + m) + ' -4 L' + (22 + m) + ' -30';
+    a.item = () => sh('M' + (22 + m) + ' -30 L' + (22 + m) + ' 6 M' + (16 + m) + ' 6 L' + (28 + m) + ' 6', null, OAR, 3);
+  } else if (t < 4) Object.assign(a, shock);
+  else if (t < 9) {
+    const sw = 0.45 * Math.sin(tw * 7);
+    a.face = t < 7 ? 'angry' : 'shock'; a.look = lookUp;
+    a.arms = 'M-9 -11 L-16 -26 M9 -11 L-4 -34';
+    a.item = () => {
+      const c = G; c.save(); c.translate(-4, -34); c.rotate(sw);
+      sh('M6 14 L-42 -22', null, OAR, 4); ell(-46, -26, 12, 6, WOOD, INK, 2, 0.64); c.restore();
+    };
+  } else if (t < 12.8) { a.face = 'shock'; a.look = lookUp; }
+  else if (t < 16) { a.face = 'cheer'; a.arms = shock.arms; a.hands = shock.hands; a.y += jump(0); a.legs = t >= 14; }
+  else if (t < 20.1) { a.face = 'smile'; }
+  else if (t < 21.1) { a.face = 'shock'; a.look = lookUp; a.arms = 'M-9 -11 L-15 0 M9 -11 L22 -38'; a.hands = [[22, -38]]; }
+  else { a.face = 'scream'; a.arms = 'M-9 -11 L-11 -22 M9 -11 L11 -22'; a.hands = [[-11, -24], [11, -24]]; a.x += random(-1.5, 1.5); }
+  crew(a);
+
+  // ---- crew B (middle right) ----
+  let b = { x: 375, y: 224, band: BLUE, face: 'smile' };
+  if (t < 2) { }
+  else if (t < 4) Object.assign(b, shock);
+  else if (t < 9) {
+    const push = 3 * Math.sin(tw * 9);
+    b.face = t < 7 ? 'angry' : 'shock'; b.look = lookUp;
+    b.arms = 'M-9 -11 L' + (18 + push) + ' -16 M9 -11 L' + (26 + push) + ' -8';
+    b.hands = [[18 + push, -16], [26 + push, -8]];
+  } else if (t < 12.8) { b.face = 'shock'; b.look = lookUp; }
+  else if (t < 16) { b.face = 'cheer'; b.arms = shock.arms; b.hands = shock.hands; b.y += jump(1.2); b.legs = t >= 14; }
+  else if (t < 20.1) { }
+  else if (t < 21.1) { Object.assign(b, shock); b.look = lookUp; }
+  else {
+    b.face = 'scream'; b.x = 362 + 24 * Math.sin((rt - phaseT0) * 7);
+    const fl = 6 * Math.sin(rt * 20);
+    b.arms = 'M-9 -11 L-17 ' + (-27 + fl) + ' M9 -11 L17 ' + (-27 - fl);
+    b.hands = [[-17, -27 + fl], [17, -27 - fl]];
+  }
+  crew(b);
+
+  // ---- crew C (far right) ----
+  if (diverT0 < 0) {
+    let cc = { x: 422, y: 224, band: RED, face: 'smile' };
+    if (t < 2) { }
+    else if (t < 4) { cc.face = 'shock'; cc.arms = 'M-9 -11 L-19 -20 M9 -11 L19 -20'; }
+    else if (t < 9) {
+      const bounce = 3 * Math.sin(tw * 10);
+      cc.face = t < 7 ? 'angry' : 'shock'; cc.look = lookUp;
+      cc.arms = 'M-9 -11 L-16 ' + (-22 + bounce) + ' M9 -11 L16 ' + (-22 - bounce);
+      cc.hands = [[-16, -22 + bounce], [16, -22 - bounce]];
+    } else if (t < 12.8) { cc.face = 'shock'; cc.look = lookUp; }
+    else if (t < 16) { cc.face = 'cheer'; cc.arms = shock.arms; cc.hands = shock.hands; cc.y += jump(2.4); cc.legs = t >= 14; }
+    else if (t < 20.1) { }
+    else { cc.face = 'shock'; cc.look = lookUp; cc.arms = 'M-9 -11 L-22 -30 M9 -11 L14 0'; cc.hands = [[-22, -30]]; }
+    crew(cc);
+  }
+
+  // ---- captain ----
+  const cap = { x: 282, y: 224, s: 1.25, face: 'calm' };
+  if (t < 2) { cap.arms = 'M-11 -12 L-16 0 M11 -12 L16 -22'; cap.tele = true; }
+  else if (t < 4) { cap.face = 'shock'; cap.arms = 'M-11 -12 L-19 -26 M11 -12 L19 -26'; cap.hands = [[-19, -26], [19, -26]]; }
+  else if (t < 12.8) {
+    cap.face = t < 7 ? 'angry' : 'up';
+    cap.arms = 'M-11 -12 L-18 -2 M11 -12 L20 -28';
+    cap.hands = [[-18, -2], [20, -28]];
+    cap.sword = t < 9 ? 0.55 + 0.5 * Math.sin(tw * 7) : L(0.55 + 0.5 * Math.sin(7 * 7), 1.3, seg(t, 9, 9.4));
+  } else if (t < 16) {
+    cap.face = 'grin';
+    if (t < 14) { cap.arms = 'M-11 -12 L-18 -2 M11 -12 L18 -30'; cap.hands = [[18, -31]]; }
+    else { cap.arms = 'M-11 -12 L-19 -30 M11 -12 L19 -30'; cap.hands = [[-19, -31], [19, -31]]; }
+  } else if (t < 21.1) {
+    cap.face = 'smug'; cap.talk = t < 20.6 && Math.floor(t * 7) % 2 === 0;
+    cap.arms = 'M-11 -12 L-19 -4 L-11 2 M11 -12 L19 -4 L11 2';
+  } else {
+    cap.face = 'panic'; cap.sweat = true;
+    const fl = 7 * Math.sin(rt * 18);
+    cap.arms = 'M-11 -12 L-21 ' + (-28 + fl) + ' M11 -12 L21 ' + (-28 - fl);
+    cap.hands = [[-21, -28 + fl], [21, -28 - fl]];
+  }
+  const c = G;
+  if (phase === 'captain') { capE.begin(MAIN.getTransform()); captain(cap); capE.end(); capE.show(); }
+  else if (!capDone) captain(cap);
+
+  // the telescope falls in shot 2
+  if (t >= 2 && t < 4) {
+    const k = eio(seg(t, 2.1, 2.6));
+    c.save(); c.translate(L(310, 300, k), L(186, 222, k)); c.rotate(L(-0.4, 1.8, k));
+    sh('M-11 0 L11 0', null, INK, 6); sh('M-11 0 L11 0', null, '#C9A24A', 3);
+    c.restore();
+  }
+}
+
+// ---------------------------------------------------------------------
+//  OCTOPUS
+// ---------------------------------------------------------------------
+const TP = {
+  bow:  { r: [166,274,128,232,150,192,168,162,198,174], f: [166,274,118,222,146,176,170,140,208,156], fl: [160,276,106,246,98,206,92,170,122,156], base: [166,300], g: [2.2,3.0], back: [10.4,11.4], ph: 0 },
+  hull: { r: [480,268,440,262,438,240,438,226,452,222], f: [488,270,430,268,420,244,414,224,432,214], fl: [492,272,470,248,486,226,498,210,484,196], base: [490,300], g: [2.4,3.1], back: [10.6,11.6], ph: 1.7 },
+  back: { f: [600,238,642,170,604,112,584,82,550,72], fl: [600,238,650,180,632,120,622,80,592,60], base: [600,252], g: [2.5,3.3], ph: 3.1 },
+  mast: { f: [466,214,414,196,378,166,352,144,360,118], fl: [462,214,428,176,438,140,446,112,418,98], base: [470,222], g: [3.2,4.0], back: [10.2,11.0], ph: 4.4 },
+};
+
+function lerpArr(a, b, k) { return a.map((v, i) => L(v, b[i], k)); }
+
+function tentaclePose(name) {
+  const P = TP[name], B = [];
+  for (let i = 0; i < 5; i++) B.push(P.base[0], P.base[1]);
+  if (t < P.g[0]) return null;
+  let p = lerpArr(B, P.r || P.f, eout(seg(t, P.g[0], P.g[1])));
+  if (P.r) p = lerpArr(p, P.f, eio(seg(t, 3.2, 4.2)));
+  p = lerpArr(p, P.fl, eio(seg(t, 9.3, 9.9)));
+  if (P.back) {
+    if (t >= P.back[1]) return null;
+    p = lerpArr(p, B, eio(seg(t, P.back[0], P.back[1])));
+  }
+  // wiggle (frozen in shot 4, wild while being erased)
+  const tw = frozenT(), amp = L(5, 11, seg(t, 9, 9.6)) * seg(t, P.g[1] - 0.3, P.g[1] + 0.3);
+  const q = p.slice();
+  q[8] += amp * Math.sin(tw * 6 + P.ph); q[9] += amp * Math.cos(tw * 5.4 + P.ph);
+  q[6] += amp * 0.6 * Math.sin(tw * 6 + P.ph + 1); q[7] += amp * 0.6 * Math.cos(tw * 6 + P.ph + 1);
+  q[4] += amp * 0.3 * Math.sin(tw * 6 + P.ph + 2);
+  return q;
+}
+
+function tentacle(p, w) {
+  if (!p) return;
+  w = w || 22;
+  const d = 'M' + p[0] + ' ' + p[1] + ' Q' + p[2] + ' ' + p[3] + ' ' + p[4] + ' ' + p[5] + ' Q' + p[6] + ' ' + p[7] + ' ' + p[8] + ' ' + p[9];
+  sh(d, null, INK, w); sh(d, null, OCTO, w - 6);
+}
+
+function octoHead() {
+  const c = G, tw = frozenT();
+  c.save(); c.translate(0, (1 - eout(seg(t, 2, 3))) * 175);
+  sh('M452 238 Q432 124 470 84 Q520 44 576 84 Q614 124 598 238 Z', OCTO, INK, 3);
+  circ(490, 94, 5, OCTO2); circ(562, 100, 7, OCTO2); circ(528, 76, 4, OCTO2); circ(580, 190, 6, OCTO2);
+  if (t < 7) {                                    // angry
+    ell(505, 138, 13, 15, '#FFFFFF', INK, 2.5); ell(551, 138, 13, 15, '#FFFFFF', INK, 2.5);
+    const lx = -6 + 2 * Math.sin(tw * 2);
+    circ(505 + lx, 142, 5.5, INK); circ(551 + lx, 142, 5.5, INK);
+    sh('M488 116 L518 126 M568 116 L538 126', null, INK, 4);
+    sh('M512 176 Q528 168 544 176', null, INK, 3);
+  } else if (t < 9) {                             // looking up at the pencil
+    ell(505, 138, 13, 15, '#FFFFFF', INK, 2.5); ell(551, 138, 13, 15, '#FFFFFF', INK, 2.5);
+    circ(507, 130, 5.5, INK); circ(553, 130, 5.5, INK);
+    sh('M490 112 Q503 104 516 112 M540 112 Q553 104 566 112', null, INK, 3);
+    ell(528, 174, 5, 6, INK);
+  } else {                                        // terrified
+    ell(505, 138, 16, 19, '#FFFFFF', INK, 2.5); ell(551, 138, 16, 19, '#FFFFFF', INK, 2.5);
+    const j = () => random(-1, 1);
+    circ(506 + j(), 128 + j(), 3, INK); circ(552 + j(), 128 + j(), 3, INK);
+    sh('M508 178 q5 -6 10 0 q5 6 10 0 q5 -6 10 0 q5 6 10 0', null, INK, 3);
+    const k = (rt * 1.6) % 1;
+    c.globalAlpha = 1 - k;
+    sh('M470 ' + (130 + k * 30) + ' q-6 10 0 14 q6 -4 0 -14 Z M590 ' + (128 + k * 30) + ' q-6 10 0 14 q6 -4 0 -14 Z', SEA, INK, 1.5);
+    c.globalAlpha = 1;
+  }
+  c.restore();
+}
+
+// erasing: everything above the jagged line (and left of the sweep) is gone
+function octoCut() {
+  if (t < 9.3) return -300;
+  if (t < 12) return L(50, 165, eio(seg(t, 9.3, 12)));
+  return L(165, 226, seg(t, 12, 14));
+}
+function sweepX() { return t < 14 ? -1 : L(420, 690, eio(seg(t, 14, 15))); }
+
+function octoClip() {
+  const p = new Path2D(); p.rect(-60, -300, 480, H + 600);
+  const xs = Math.max(420, sweepX());
+  if (xs < 700) {
+    const cy = octoCut();
+    p.moveTo(xs, H + 300);
+    let i = 0;
+    for (let x = xs; x <= 700; x += 10, i++) p.lineTo(x, cy + (i % 2 ? 6 : -6));
+    p.lineTo(700, H + 300); p.closePath();
+  }
+  return p;
+}
+function flagClip() {
+  const p = new Path2D(); p.rect(-60, -300, 480, H + 600);
+  const xs = Math.max(420, sweepX());
+  if (xs < 700) p.rect(xs, -300, 700 - xs, H + 600);
+  return p;
+}
+
+function whiteFlag() {
+  if (flagT0 < 0) return;
+  const u = rt - flagT0, c = G, k = eout(seg(u, 0, 0.6));
+  c.save();
+  const ty = L(262, 186, k);
+  const d = 'M612 262 Q' + L(612, 634, k) + ' ' + L(262, 214, k) + ' 618 ' + ty;
+  sh(d, null, INK, 20); sh(d, null, OCTO, 14);
+  const fk = u < 0.55 ? 0 : backOut(seg(u, 0.55, 0.85));
+  if (fk > 0) {
+    c.translate(616, ty + 4); c.rotate(0.18 * Math.sin(rt * 6)); c.scale(fk, fk);
+    sh('M0 0 L-14 -78', null, OAR, 3);
+    const fw = 4 * Math.sin(rt * 10);
+    sh('M-13 -76 Q-34 ' + (-82 + fw) + ' -48 -72 Q-36 -62 -42 -48 Q-26 ' + (-56 - fw) + ' -10 -52 Z', '#FFFFFF', INK, 2.5);
+  }
+  c.restore();
+}
+
+// ---------------------------------------------------------------------
+//  THE PENCIL
+// ---------------------------------------------------------------------
+function capCut() {
+  if (t < 21.1) return -300;
+  if (t < 23.6) return L(155, 180, eio(seg(t, 21.1, 23.6)));
+  return L(180, 184, seg(t, 23.6, 24.6));
+}
+
+function cutRegion(x0, x1, cy) {
+  const p = new Path2D();
+  p.rect(-60, -300, x0 + 60, H + 600);
+  p.rect(x1, -300, W + 60 - x1, H + 600);
+  p.moveTo(x0, H + 300);
+  let i = 0;
+  for (let x = x0; x <= x1; x += 9, i++) p.lineTo(x, cy + (i % 2 ? 5 : -5));
+  p.lineTo(x1, H + 300); p.closePath();
+  return p;
+}
+
+function pencilState() {
+  if (phase !== 'play') {                       // the viewer holds the pencil
+    if (!pointerIn || mx < 0) return phase === 'octo' ? { x: 525, y: 44 + 2 * Math.sin(rt * 3), r: -42 } : { x: 288, y: 150 + 2 * Math.sin(rt * 3), r: -55 };
+    penTilt = L(penTilt, Math.max(-12, Math.min(12, (mx - pmx) * 1.2)), 0.2);
+    return { x: mx, y: my, r: -42 + penTilt, rub: rubbing };
+  }
+  if (octoDone && leaveFrom && t >= 14.4 && t < 15.4) {
+    const k = eio(seg(t, 14.4, 15.4));
+    return { x: L(leaveFrom.x, leaveFrom.x + 120, k), y: L(leaveFrom.y, -230, k), r: -42 };
+  }
+  if (capDone && leaveFrom && t >= 23.7 && t < 24.7) {
+    const k = eio(seg(t, 23.7, 24.7));
+    return { x: L(leaveFrom.x, leaveFrom.x + 120, k), y: L(leaveFrom.y, -230, k), r: -42 };
+  }
+  if (t >= 7 && t < 9) { const k = eout(seg(t, 7, 8.4)); return { x: L(610, 522, k), y: L(-170, 30, k), r: -55 }; }
+  if (t >= 9 && t < PAUSE_OCTO) { const k = eio(seg(t, 9, 9.3)); return { x: L(522, 525, k), y: L(30, 44, k), r: L(-55, -42, k) }; }
+  if (t >= 19.2 && t < PAUSE_CAP) {
+    const k = eout(seg(t, 19.2, 20.2));
+    return { x: L(380, 288, k), y: L(-180, 150, k) + 2 * Math.sin(t * 3), r: -55 };
+  }
+  return null;
+}
+
+function pencil(p) {
+  if (!p) return;
+  const c = G;
+  c.save(); c.translate(p.x, p.y); c.rotate(p.r * Math.PI / 180);
+  sh('M9 -20 H36 V20 H9 Q0 20 0 11 V-11 Q0 -20 9 -20 Z', ERASER, INK, 3);
+  sh('M30 -21 H46 V21 H30 Z', METAL, INK, 3);
+  sh('M34 -21 V21 M40 -21 V21', null, INK, 1.5);
+  sh('M46 -20 H306 V20 H46 Z', PEN, INK, 3);
+  sh('M46 -7 H306 M46 7 H306', null, PEN2, 2);
+  sh('M306 -20 L350 0 L306 20 Z', TIP, INK, 3);
+  sh('M337 -5.5 L350 0 L337 5.5 Z', INK);
+  c.restore();
+  if (p.rub) {   // little scribble marks next to the eraser
+    const j = Math.floor(rt * 12) % 2 ? 3 : -3;
+    sh('M' + (p.x - 42) + ' ' + (p.y - 20 + j) + ' l12 -8 l12 10 l12 -8', null, INK, 2.5);
+  }
+}
+
+// ---------------------------------------------------------------------
+//  PARTICLES  (eraser crumbs, confetti)
+// ---------------------------------------------------------------------
+function particles(pen) {
+  const dt = Math.min(deltaTime / 1000, 0.05);
+  if (pen && pen.rub) {
+    for (let i = 0; i < 2; i++) {
+      const x = pen.x + random(-8, 8);
+      const onDeck = t > 19 && x > 186 && x < 454;
+      crumbs.push({ x, y: pen.y + random(-4, 4), vx: random(-50, 50), vy: random(-70, 0),
+                    floor: onDeck ? random(218, 223) : random(244, 262), sea: !onDeck, landed: false, ph: random(6) });
+    }
+  }
+  for (const p of crumbs) {
+    if (!p.landed) {
+      p.vy += 420 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.y >= p.floor) { p.y = p.floor; p.landed = true; }
+    } else if (p.sea) p.x += 6 * dt;
+    const yy = p.landed && p.sea ? p.y + 1.5 * Math.sin(rt * 3 + p.ph) : p.y;
+    sh('M' + p.x + ' ' + yy + ' h5 v3 h-5 Z', CRUMB);
+  }
+  if (crumbs.length > 900) crumbs.splice(0, crumbs.length - 900);
+
+  if (t > 14.4 && t < 15.6 && Math.random() < 0.6) {
+    const from = [228, 282, 375, 422][Math.floor(random(4))];
+    confetti.push({ x: from + random(-10, 10), y: 180, vx: random(-60, 60), vy: random(-220, -120),
+                    col: [RED, BLUE, GOLD][Math.floor(random(3))], r: random(6), life: 2.5 });
+  }
+  for (const p of confetti) {
+    p.vy += 260 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.r += 8 * dt; p.life -= dt;
+    const c = G; c.save(); c.translate(p.x, p.y); c.rotate(p.r);
+    sh('M-3 0 L3 0', null, p.col, 3); c.restore();
+  }
+  confetti = confetti.filter(p => p.life > 0 && p.y < H + 20);
+}
+
+// ---------------------------------------------------------------------
+//  WIDE SHOTS  (all frames except 8)
+// ---------------------------------------------------------------------
+function wide() {
+  const c = G, tw = frozenT();
+  if (t >= 16 && crumbs.length && crumbs[0].sea) crumbs = [];   // new scene, clean sea
+
+  let shake = 0;
+  if (t > 2.1 && t < 3.2) shake = 3;
+  if (t > 4 && t < 7) shake = 1.5;
+
+  c.save(); c.translate(random(-shake, shake), random(-shake, shake));
+
+  sky();
+  const octoOn = t >= 2 && !octoDone;
+  if (octoOn) { octoBack.begin(MAIN.getTransform()); tentacle(tentaclePose('back')); octoHead(); octoBack.end(); octoBack.show(); }
+  seaBack();
+
+  // the ship rocks
+  const rock = t < 2 ? 0.008 * Math.sin(t * 1.6) : (t < 9 ? 0.025 * Math.sin(tw * 4) : 0.01 * Math.sin(tw * 1.6));
+  const bob = 2 * Math.sin(tw * 2.2);
+  c.save(); c.translate(320, 250 + bob); c.rotate(rock); c.translate(-320, -250);
+  shipBack();
+  drawPeople(phase === 'octo' && cheerT0 >= 0 ? 13.0 : t);
+  shipFront();
+  c.restore();
+
+  frontWave();
+  if (octoOn) {
+    octoFront.begin(MAIN.getTransform());
+    tentacle(tentaclePose('mast')); tentacle(tentaclePose('bow')); tentacle(tentaclePose('hull'));
+    octoFront.end(); octoFront.show();
+    if (flagT0 >= 0) { flagE.begin(MAIN.getTransform()); whiteFlag(); flagE.end(); flagE.show(); }
+  }
+  diver();
+
+  const pen = pencilState();
+  pencil(pen);
+  particles(pen);
+  shoutWords();
+  c.restore();
+
+  // title at the very start
+  if (t < 1.8) {
+    c.globalAlpha = 1 - seg(t, 1.2, 1.8);
+    words('Pirates vs. the Pencil', W / 2, 46, 34, INK, 1, 'center');
+    c.globalAlpha = 1;
+  }
+}
+
+// crew C jumps into the sea in shot 10
+function diver() {
+  if (diverT0 < 0) return;
+  const c = G, u = rt - diverT0;
+  if (u < 0.8) {
+    const k = seg(u, 0, 0.8);
+    crew({ x: L(422, 532, k), y: 224 - 60 * Math.sin(Math.PI * k) + 40 * k, rot: L(0, 2.6, k), band: RED,
+           face: 'scream', legs: true, arms: 'M-9 -11 L-17 -27 M9 -11 L17 -27', hands: [[-17, -27], [17, -27]] });
+  } else if (u < 1.8) {
+    const k = seg(u, 0.8, 1.8);
+    c.globalAlpha = 1 - k;
+    sh('M' + (512 - 8 * k) + ' 262 q-10 ' + (-16 - 10 * k) + ' -4 ' + (-30 - 10 * k) +
+       ' M' + (528 + 6 * k) + ' 262 q2 ' + (-18 - 10 * k) + ' 12 ' + (-26 - 8 * k) +
+       ' M' + (498 - 10 * k) + ' 262 q-12 -8 -16 -20', null, INK, 2.5);
+    circ(482 - 10 * k, 236 + 30 * k * k, 3, SEA, INK, 1.5);
+    circ(546 + 10 * k, 232 + 30 * k * k, 3, SEA, INK, 1.5);
+    c.globalAlpha = 1;
+    words('Help!', 520, 200, 24, RED, 1);
+  }
+}
+
+function shoutWords() {
+  // shot 2
+  if (t >= 2.6 && t < 4) ['222,170', '370,170', '414,170'].forEach((s, i) => {
+    const [x, y] = s.split(',').map(Number); words('!', x, y, 30, RED, popIn(2.6 + i * 0.08));
+  });
+  // shot 3
+  if (t >= 4.3 && t < 7) {
+    words('WHACK!', 92, 132, 26, RED, popIn(4.3) * (1 + 0.08 * Math.sin(t * 14)));
+    if (t >= 4.7) words('SWISH!', 388, 96, 26, RED, popIn(4.7) * (1 + 0.08 * Math.sin(t * 12)));
+  }
+  // shot 4
+  if (t >= 7.7 && t < 9) {
+    [[218, 150], [290, 150], [380, 150], [420, 160]].forEach(([x, y], i) => words('?', x, y, 28, INK, popIn(7.7 + i * 0.1)));
+    words('?', 590, 150, 34, INK, popIn(8.1));
+  }
+  // shot 5
+  if (phase === 'octo' && cheerT0 >= 0) {
+    words('Hooray!', 202, 150, 26, RED, popR(cheerT0)); words('Yay!', 386, 146, 26, RED, popR(cheerT0 + 0.2));
+  } else if (t >= 9.4 && t < 12.8) {
+    words('!', 220, 150, 28, INK, popIn(9.4)); words('!?', 292, 150, 28, INK, popIn(9.5)); words('!', 384, 150, 28, INK, popIn(9.6));
+    if (t >= 9.8 && t < 12) words('eek!', 574, 250, 22, OCTO3, popIn(9.8));
+  }
+  // shot 6
+  if (t >= 12.9 && t < 14) { words('Hooray!', 202, 150, 26, RED, popIn(12.9)); words('Yay!', 386, 146, 26, RED, popIn(13.1)); }
+  // shot 7
+  if (t >= 14.4 && t < 16) { words('Hooray!', 120, 120, 30, RED, popIn(14.4)); words('We won!', 440, 120, 30, RED, popIn(14.6)); }
+  // shot 9: the captain keeps bragging
+  if (t >= 19.3 && t < 21.1) {
+    const k = popIn(19.3), c = G;
+    c.save(); c.translate(177, 143); c.scale(k, k); c.translate(-177, -143);
+    sh('M110 118 L232 118 Q244 118 244 130 L244 156 Q244 168 232 168 L262 186 L216 168 L122 168 Q110 168 110 156 L110 130 Q110 118 122 118 Z', '#FFFFFF', INK, 2.5);
+    words('...nobody can', 177, 139, 17, INK, 1, 'center');
+    words('stop me! Ha ha!', 177, 159, 17, INK, 1, 'center');
+    c.restore();
+  }
+  if (t >= 20.1 && t < 21.1) {
+    words('!', 214, 196, 30, RED, popIn(20.1)); words('!!', 366, 164, 30, RED, popIn(20.2)); words('!', 428, 170, 30, RED, popIn(20.3));
+  }
+  // shot 10
+  if (t >= PAUSE_CAP) {
+    words('AAAH!', 150, 160, 28, RED, popR(phaseT0 + 0.2));
+    words('No, no, NO!', 40, 110, 26, RED, popR(phaseT0 + 0.5));
+  }
+}
+
+// ---------------------------------------------------------------------
+//  CLOSE-UP  (frame 8)
+// ---------------------------------------------------------------------
+function closeUp() {
+  const c = G;
+  c.save();
+  const z = 1 + 0.05 * eio(seg(t, 16, 19));
+  c.translate(W / 2, H / 2); c.scale(z, z); c.translate(-W / 2, -H / 2);
+
+  sh('M0 0 H' + W + ' V' + H + ' H0 Z', PAPER);
+  c.save(); c.translate((t * 12) % 80, 0); sh(wavePath(300, 4, 80, -200, W + 100), SEA, INK, 2.5); c.restore();
+  sh('M96 -20 L96 380', null, INK, 10);
+  sh('M0 20 Q50 40 92 24 L84 230 Q40 246 0 232 Z', SAIL, INK, 3);
+  sh('M0 292 H' + W + ' V380 H0 Z', WOOD, INK, 3);
+  sh('M0 292 H' + W, null, INK, 6);
+  sh('M0 320 H' + W + ' M0 342 H' + W, null, 'rgba(43,43,43,0.5)', 2);
+
+  const typing = seg(t, 16.5, 18.3);
+  captain({ x: 226, y: 320 + 2 * Math.sin(t * 2.2), s: 5, face: 'smug',
+            talk: t > 16.4 && t < 18.4 && Math.floor(t * 8) % 2 === 0,
+            arms: 'M-11 -12 L-21 -3 L-11 4 M11 -12 L21 -3 L11 4' });
+
+  // smug lines
+  sh('M140 60 l-14 -8 M132 84 l-16 0 M330 60 l14 -8 M338 84 l16 0', null, INK, 2.5);
+
+  // speech bubble, the words appear one by one
+  const k = popIn(16.3);
+  if (k > 0) {
+    c.save(); c.translate(485, 110); c.scale(k, k); c.translate(-485, -110);
+    sh('M370 34 L600 34 Q624 34 624 58 L624 146 Q624 170 600 170 L400 170 L300 214 L352 170 L370 170 Q346 170 346 146 L346 58 Q346 34 370 34 Z', '#FFFFFF', INK, 3);
+    const lines = [['Ha ha!', 78, 32, RED], ['Now nobody can stop', 116, 26, INK], ['me from robbing!', 148, 26, INK]];
+    let left = Math.floor(typing * 47);
+    lines.forEach(([s, y, size, col]) => {
+      const part = s.slice(0, Math.max(0, left)); left -= s.length;
+      if (part) words(part, 485, y, size, col, 1, 'center');
+    });
+    c.restore();
+  }
+
+  // a sparkle on his teeth at the end
+  if (t > 18.4) {
+    const s = 0.6 + 0.5 * Math.abs(Math.sin(t * 8));
+    c.save(); c.translate(268, 196); c.scale(s, s);
+    sh('M0 -12 L4 -4 L12 0 L4 4 L0 12 L-4 4 L-12 0 L-4 -4 Z', '#FFFFFF', INK, 2);
+    c.restore();
+  }
+  c.restore();
+}
+
+// ---------------------------------------------------------------------
+//  ENDING
+// ---------------------------------------------------------------------
+function ending() {
+  if (t < 24.6) return;
+  const c = G;
+  c.globalAlpha = seg(t, 24.6, 25.4);
+  sh('M0 0 H' + W + ' V' + H + ' H0 Z', '#111111');
+  c.globalAlpha = seg(t, 25.2, 25.8);
+  words('The End', W / 2, H / 2 + 10, 44, '#FAF6EC', 1, 'center');
+  c.globalAlpha = seg(t, 26, 26.5);
+  words('click to replay', W / 2, H - 24, 16, '#9A948A', 1, 'center');
+  c.globalAlpha = 1;
+}
+</script>
+</body>
+</html>
