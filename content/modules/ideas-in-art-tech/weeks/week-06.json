@@ -1,13 +1,19 @@
 {
-  "method": "",
-  "related_work": "Ryan used some famous thinkers. Roland Barthes said “line is action become visible”. Eisenstein said we know Disney characters are drawings, but we feel them as alive. McLuhan said media changes us, so maybe we are the ones being “animated”. Heidegger said technology is really about what it does to our thinking.",
-  "references": "",
-  "conclusion_future_work": "I learned that animation is not just moving pictures. It also changes how we see and feel. This week, I need to make a short animation.",
-  "date": "2026-10-29T11:59:00.000+00:00",
-  "results_discussion": "We watched films like A Trip to the Moon, Fantasmagorie, Ballet mécanique and Duck Amuck. Early animation was very free and wild, and everything could change shape, like a tree that laughs. When sound came, animation grew fast, because sound could be made later and added to the picture. The last film, by Don Hertzfeldt, used only stick figures, but it was very emotional. This shows that even a simple line can have strong feeling.",
   "week": 6,
   "title": "week6",
-  "images": [],
+  "date": "2026-10-29T11:59:00.000+00:00",
   "introduction": "This week, Ryan talked about the history of animation, from 1900 to the 2010s. His main idea was that animation moves, but it is not alive. We know it’s just drawings, but we still feel it is alive. He also showed us many short films.",
-  "video": ""
+  "related_work": "Ryan used some famous thinkers. Roland Barthes said “line is action become visible”. Eisenstein said we know Disney characters are drawings, but we feel them as alive. McLuhan said media changes us, so maybe we are the ones being “animated”. Heidegger said technology is really about what it does to our thinking.",
+  "method": "This week I made a short interactive animation called Pirates vs. the Pencil. A pirate ship fights a giant octopus at sea. Then a big pencil comes down, and the viewer uses the mouse to erase the octopus. The pirates are happy, and the captain says, \"Now nobody can stop me from robbing!\" But the pencil comes back, and the viewer erases him too. My idea comes from Duck Amuck, a cartoon we watched in class. In this cartoon, an artist keeps changing Daffy Duck, and I think it is very funny. In my work, the viewer is the artist with the real power. I made it with p5.js, and I used AI to help me write the code.",
+  "results_discussion": "We watched films like A Trip to the Moon, Fantasmagorie, Ballet mécanique and Duck Amuck. Early animation was very free and wild, and everything could change shape, like a tree that laughs. When sound came, animation grew fast, because sound could be made later and added to the picture. The last film, by Don Hertzfeldt, used only stick figures, but it was very emotional. This shows that even a simple line can have strong feeling.",
+  "conclusion_future_work": "I learned that animation is not just moving pictures. It also changes how we see and feel. This week, I need to make a short animation.",
+  "images": [
+    "assets/images/d368e2b6ec9deb420b61f14e2c326ced.png",
+    "assets/images/8fb5aa0056c70d0693a501bc5b03604d.png",
+    "assets/images/0667ee42660684d95a12f03d11a775c1.png",
+    "assets/images/d69665e77a67eba4b2c0fe63db717a31.png"
+  ],
+  "video": "",
+  "link": "https://winnie0502.github.io/createch_web_Winnie/pirate.html",
+  "references": ""
 }
