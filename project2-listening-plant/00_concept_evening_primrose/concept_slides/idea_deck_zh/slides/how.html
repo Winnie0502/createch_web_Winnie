@@ -1,0 +1,17 @@
+<section id="how" data-transition="fade" style="display:flex; flex-direction:column; gap:56px; background:#0F1A2B">
+<div style="display:flex; flex-direction:column; gap:24px">
+<p class="eyebrow">运作方式</p>
+<h2 class="title">声音输入，动作和光输出</h2>
+</div>
+<div style="display:flex; align-items:center; gap:20px">
+<div class="step"><p class="lab">1 · 倾听</p><p class="txt">麦克风模块（MAX9814 型号）听取房间里的声音。</p></div>
+<x-shape kind="arrow-right" style="width:56px; height:28px; background:#5F8F86"></x-shape>
+<div class="step"><p class="lab">2 · 判断</p><p class="txt">Arduino 开发板判断：吵还是安静？</p></div>
+<x-shape kind="arrow-right" style="width:56px; height:28px; background:#5F8F86"></x-shape>
+<div class="step"><p class="lab">3 · 动作</p><p class="txt">舵机拉动鱼线，让花瓣合上或张开。</p></div>
+<x-shape kind="arrow-right" style="width:56px; height:28px; background:#5F8F86"></x-shape>
+<div class="step" style="border:2px solid #F2C94C"><p class="lab">4 · 发光</p><p class="txt">TouchDesigner 实时视觉软件改变投影和花粉粒子。</p></div>
+</div>
+<p class="body">Arduino 开发板通过串口把声音大小发送给 TouchDesigner 软件。<b style="color:#EEE9DE">项目三</b> = 会动的花。<b style="color:#EEE9DE">项目二</b> = 实时投影。</p>
+<aside>这是作品的运作方式，一共四步。第一，一个小麦克风听取房间里的声音。第二，Arduino 开发板判断现在是吵还是安静。第三，舵机拉动鱼线，让花瓣合上或张开。第四，Arduino 把声音大小发送给 TouchDesigner，TouchDesigner 改变投影的亮度、颜色和花粉粒子。会动的花是项目三的部分，实时投影是项目二的部分。我还设置了一个讲解模式按钮，这样我讲话时花会保持张开。</aside>
+</section>

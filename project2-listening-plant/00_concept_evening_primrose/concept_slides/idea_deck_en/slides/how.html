@@ -1,0 +1,17 @@
+<section id="how" data-transition="fade" style="display:flex; flex-direction:column; gap:56px; background:#0F1A2B">
+<div style="display:flex; flex-direction:column; gap:24px">
+<p class="eyebrow">How it works</p>
+<h2 class="title">Sound in, movement and light out</h2>
+</div>
+<div style="display:flex; align-items:center; gap:20px">
+<div class="step"><p class="lab">1 · Listen</p><p class="txt">A microphone (MAX9814) hears the room.</p></div>
+<x-shape kind="arrow-right" style="width:56px; height:28px; background:#5F8F86"></x-shape>
+<div class="step"><p class="lab">2 · Decide</p><p class="txt">Arduino checks: loud or quiet?</p></div>
+<x-shape kind="arrow-right" style="width:56px; height:28px; background:#5F8F86"></x-shape>
+<div class="step"><p class="lab">3 · Move</p><p class="txt">A servo pulls fishing line to close or open the petals.</p></div>
+<x-shape kind="arrow-right" style="width:56px; height:28px; background:#5F8F86"></x-shape>
+<div class="step" style="border:2px solid #F2C94C"><p class="lab">4 · Glow</p><p class="txt">TouchDesigner changes the projection and pollen particles.</p></div>
+</div>
+<p class="body">Arduino sends the sound level to TouchDesigner by Serial. <b style="color:#EEE9DE">Project 3</b> = the moving flower. <b style="color:#EEE9DE">Project 2</b> = the live projection.</p>
+<aside>Here is how it works, in four steps. First, a small microphone listens to the room. Second, the Arduino decides if it is loud or quiet. Third, a servo motor pulls a fishing line, so the petals close or open. Fourth, the Arduino sends the sound level to TouchDesigner, and TouchDesigner changes the projection: brightness, colour and pollen particles. The moving flower is my Project 3 part, and the live projection is my Project 2 part. I also have a presenter button, so the flower stays open while I am talking.</aside>
+</section>

@@ -1,0 +1,22 @@
+section { padding:128px; font-family:'Inter', Arial, sans-serif; color:#EEE9DE; background:#0B1220; box-sizing:border-box; }
+section.paper { background:#EEE9DE; color:#1B2433; }
+section.accent { background:#F2C94C; color:#14191F; }
+.serif { font-family:'Cormorant Garamond', Georgia, serif; }
+.eyebrow { font-size:24px; font-weight:600; letter-spacing:4px; text-transform:uppercase; color:#F2C94C; }
+.paper .eyebrow { color:#3E6E64; }
+.title { font-family:'Cormorant Garamond', Georgia, serif; font-size:72px; font-weight:600; line-height:1.05; }
+.body { font-size:32px; line-height:1.45; color:#C9CFD6; }
+.paper .body { color:#3A4352; }
+.cap { font-size:24px; line-height:1.35; color:#8F98A3; }
+.paper .cap { color:#5B6472; }
+.photo { object-fit:cover; border-radius:16px; display:block; }
+.card { background:#16213A; border-radius:16px; padding:40px; display:flex; flex-direction:column; gap:16px; box-sizing:border-box; }
+.paper .card { background:#E2DCCD; }
+.card h3 { font-family:'Cormorant Garamond', Georgia, serif; font-size:44px; font-weight:600; line-height:1.1; color:#EEE9DE; }
+.paper .card h3 { color:#1B2433; }
+.card .body { font-size:28px; }
+.step { background:#16213A; border-radius:16px; padding:32px; display:flex; flex-direction:column; gap:10px; width:340px; box-sizing:border-box; }
+.step .lab { font-size:24px; font-weight:600; letter-spacing:3px; text-transform:uppercase; color:#F2C94C; }
+.step .txt { font-size:28px; line-height:1.35; color:#EEE9DE; }
+.rise { animation: rise 600ms ease-out both; }
+@keyframes rise { from { opacity:0; transform:translateY(24px); } to { opacity:1; transform:translateY(0); } }
