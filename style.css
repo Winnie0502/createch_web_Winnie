@@ -130,3 +130,15 @@ main#content {
   color: var(--muted);
   font-style: italic;
 }
+
+/* Keep paragraphs in posts, and show a single picture large */
+.project-card p,
+.week-card p {
+  white-space: pre-line;
+}
+
+.media-gallery img:only-child {
+  max-width: 100%;
+  max-height: 420px;
+  object-fit: contain;
+}
